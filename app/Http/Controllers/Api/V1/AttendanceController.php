@@ -404,7 +404,7 @@ class AttendanceController extends Controller
                 'staff_shift_enabled' => true,
                 'staff_shift_name' => 'Management & Staff Shift',
                 'staff_start_time' => '10:00 AM',
-                'staff_end_time' => '07:00 PM',
+                'staff_end_time' => '05:00 PM',
                 'staff_grace_period_minutes' => 15,
                 'staff_applied_roles' => json_encode(['manager', 'hr_admin', 'hr_executive', 'recruiter', 'payroll_admin', 'auditor']),
                 'created_at' => now(),

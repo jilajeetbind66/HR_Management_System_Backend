@@ -41,7 +41,7 @@ final class LeaveDayCalculator
         $dates = [];
         for ($date = $start->copy(); $date->lessThanOrEqualTo($end); $date->addDay()) {
             $key = $date->toDateString();
-            $dates[] = ['date' => $key, 'non_working' => $date->isWeekend() || isset($holidays[$key])];
+            $dates[] = ['date' => $key, 'non_working' => $date->isSunday() || isset($holidays[$key])];
         }
 
         if ($halfDay) {

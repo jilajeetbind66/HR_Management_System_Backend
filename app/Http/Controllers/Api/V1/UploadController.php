@@ -274,17 +274,31 @@ class UploadController extends Controller
         ]);
 
         if ($module === 'employee_photos') {
-            if ($employeeId) {
+            $authUser = $request->user();
+            $isSuperAdminSelfUpload = $authUser->role === 'super_admin'
+                && !$authUser->employee_id
+                && (!$employeeId || (int) $employeeId === (int) $authUser->id);
+
+            if ($isSuperAdminSelfUpload) {
+                DB::table('users')->where('id', $authUser->id)->update([
+                    'avatar' => $asset['secure_url'],
+                    'updated_at' => now(),
+                ]);
+            } elseif ($employeeId) {
                 DB::table('employees')->where('id', $employeeId)->update([
                     'avatar' => $asset['secure_url'],
                     'updated_at' => now(),
                 ]);
+                DB::table('users')->where('employee_id', $employeeId)->update([
+                    'avatar' => $asset['secure_url'],
+                    'updated_at' => now(),
+                ]);
+            } else {
+                DB::table('users')->where('id', $authUser->id)->update([
+                    'avatar' => $asset['secure_url'],
+                    'updated_at' => now(),
+                ]);
             }
-            // Always synchronize users.avatar for the authenticated user as well
-            DB::table('users')->where('id', $request->user()->id)->update([
-                'avatar' => $asset['secure_url'],
-                'updated_at' => now(),
-            ]);
         }
         if ($module === 'training_material') {
             DB::table('training_courses')->where('id', $recordId)->update([

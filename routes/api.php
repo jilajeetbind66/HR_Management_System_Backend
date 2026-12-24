@@ -107,7 +107,6 @@ Route::prefix('v1')->group(function () {
         });
         Route::prefix('organization')->middleware('role:super_admin')->group(function () {
             Route::put('/company', [OrganizationController::class, 'updateCompany']);
-            Route::post('/branches', [OrganizationController::class, 'storeBranch']);
             Route::patch('/branches/{id}', [OrganizationController::class, 'updateBranch'])->whereNumber('id');
             Route::post('/departments', [OrganizationController::class, 'storeDepartment']);
             Route::patch('/departments/{id}', [OrganizationController::class, 'updateDepartment'])->whereNumber('id');

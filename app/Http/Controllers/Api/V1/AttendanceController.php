@@ -159,10 +159,14 @@ class AttendanceController extends Controller
             $workHours = max(0, round($punchInAt->diffInMinutes($now) / 60, 2));
 
             DB::transaction(function () use ($record, $timeNow, $today, $workHours, $request, $validated, $distanceMeters, $geofenceStatus, $locationLabel) {
+                $empRecord = DB::table('employees')
+                    ->where('id', $record->employee_id)
+                    ->first(['employment_type', 'designation']);
+
                 DB::table('attendance_records')->where('id', $record->id)->update([
                     'punch_out' => $timeNow,
                     'work_hours' => $workHours,
-                    'status' => AttendanceStatus::forWorkHours($workHours, $request->user()?->role),
+                    'status' => AttendanceStatus::forWorkHours($workHours, $request->user()?->role, $empRecord),
                     'latitude' => isset($validated['latitude']) ? (float)$validated['latitude'] : $record->latitude,
                     'longitude' => isset($validated['longitude']) ? (float)$validated['longitude'] : $record->longitude,
                     'distance_meters' => $distanceMeters !== null ? round($distanceMeters, 2) : $record->distance_meters,
@@ -348,6 +352,10 @@ class AttendanceController extends Controller
                     $regularization->date . ' ' . $regularization->punch_out_requested
                 );
                 $workHours = round($punchIn->diffInMinutes($punchOut) / 60, 2);
+                $empUser = DB::table('employees')
+                    ->leftJoin('users', 'users.employee_id', '=', 'employees.id')
+                    ->where('employees.id', $regularization->employee_id)
+                    ->first(['employees.employment_type', 'employees.designation', 'users.role']);
 
                 DB::table('attendance_records')->updateOrInsert(
                     [
@@ -357,7 +365,7 @@ class AttendanceController extends Controller
                     [
                         'punch_in' => $regularization->punch_in_requested,
                         'punch_out' => $regularization->punch_out_requested,
-                        'status' => AttendanceStatus::forWorkHours($workHours),
+                        'status' => AttendanceStatus::forWorkHours($workHours, $empUser?->role, $empUser),
                         'work_hours' => $workHours,
                         'location' => 'Regularized',
                         'updated_at' => now(),
@@ -407,6 +415,11 @@ class AttendanceController extends Controller
                 'staff_end_time' => '05:00 PM',
                 'staff_grace_period_minutes' => 15,
                 'staff_applied_roles' => json_encode(['manager', 'hr_admin', 'hr_executive', 'recruiter', 'payroll_admin', 'auditor']),
+                'intern_shift_enabled' => true,
+                'intern_shift_name' => 'Internship Shift',
+                'intern_start_time' => '10:00 AM',
+                'intern_end_time' => '04:00 PM',
+                'intern_grace_period_minutes' => 15,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -440,6 +453,11 @@ class AttendanceController extends Controller
             'staff_end_time' => 'sometimes|string',
             'staff_grace_period_minutes' => 'sometimes|integer|min:0|max:120',
             'staff_applied_roles' => 'sometimes|array',
+            'intern_shift_enabled' => 'sometimes|boolean',
+            'intern_shift_name' => 'sometimes|string|max:100',
+            'intern_start_time' => 'sometimes|string|max:20',
+            'intern_end_time' => 'sometimes|string|max:20',
+            'intern_grace_period_minutes' => 'sometimes|integer|min:0|max:120',
         ]);
 
         $updateData = [
@@ -471,6 +489,21 @@ class AttendanceController extends Controller
         }
         if (array_key_exists('staff_applied_roles', $validated)) {
             $updateData['staff_applied_roles'] = json_encode($validated['staff_applied_roles']);
+        }
+        if (array_key_exists('intern_shift_enabled', $validated)) {
+            $updateData['intern_shift_enabled'] = $validated['intern_shift_enabled'];
+        }
+        if (array_key_exists('intern_shift_name', $validated)) {
+            $updateData['intern_shift_name'] = $validated['intern_shift_name'];
+        }
+        if (array_key_exists('intern_start_time', $validated)) {
+            $updateData['intern_start_time'] = $validated['intern_start_time'];
+        }
+        if (array_key_exists('intern_end_time', $validated)) {
+            $updateData['intern_end_time'] = $validated['intern_end_time'];
+        }
+        if (array_key_exists('intern_grace_period_minutes', $validated)) {
+            $updateData['intern_grace_period_minutes'] = $validated['intern_grace_period_minutes'];
         }
 
         $first = DB::table('attendance_shift_settings')->orderBy('id', 'asc')->first();

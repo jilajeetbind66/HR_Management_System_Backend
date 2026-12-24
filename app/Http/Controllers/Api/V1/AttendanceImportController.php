@@ -183,7 +183,7 @@ class AttendanceImportController extends Controller
                     'punch_in' => $record['punch_in'],
                     'punch_out' => $record['punch_out'],
                     'status' => $record['punch_out']
-                        ? AttendanceStatus::forWorkHours((float) $record['work_hours'])
+                        ? AttendanceStatus::forWorkHours((float) $record['work_hours'], $record['employee']->role ?? null, $record['employee'] ?? null)
                         : 'Present',
                     'work_hours' => $record['work_hours'],
                     'ip_address' => null,
@@ -351,7 +351,8 @@ class AttendanceImportController extends Controller
 
         $headerIndexes = array_flip($headers);
         $employees = DB::table('employees')
-            ->get(['id', 'employee_code'])
+            ->leftJoin('users', 'users.employee_id', '=', 'employees.id')
+            ->get(['employees.id', 'employees.employee_code', 'employees.employment_type', 'employees.designation', 'users.role'])
             ->keyBy(fn ($employee) => strtoupper($employee->employee_code));
         $records = [];
         $seenEvents = [];
@@ -427,6 +428,7 @@ class AttendanceImportController extends Controller
             if (! isset($records[$recordKey])) {
                 $records[$recordKey] = [
                     'employee_id' => (int) $employee->id,
+                    'employee' => $employee,
                     'date' => $date,
                     'first_timestamp' => $timestampValue,
                     'last_timestamp' => $timestampValue,
@@ -462,7 +464,7 @@ class AttendanceImportController extends Controller
                 $record['punch_in'] = Carbon::createFromTimestamp($record['first_timestamp'], self::TIMEZONE)->format('h:i A');
                 $record['punch_out'] = Carbon::createFromTimestamp($record['last_timestamp'], self::TIMEZONE)->format('h:i A');
                 $record['work_hours'] = round(($record['last_timestamp'] - $record['first_timestamp']) / 3600, 2);
-                $record['status'] = AttendanceStatus::forWorkHours($record['work_hours']);
+                $record['status'] = AttendanceStatus::forWorkHours($record['work_hours'], $record['employee']->role ?? null, $record['employee'] ?? null);
             } else {
                 $record['punch_in'] = Carbon::createFromTimestamp($record['first_timestamp'], self::TIMEZONE)->format('h:i A');
                 $record['punch_out'] = null;

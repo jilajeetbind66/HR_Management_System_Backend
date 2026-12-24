@@ -8,22 +8,39 @@ use LogicException;
 
 final class AttendanceStatus
 {
-    public static function calculateShiftDutyHours(?object $shift, ?string $role = null): float
+    public static function isInternEmployee(?object $employee): bool
+    {
+        if (!$employee) {
+            return false;
+        }
+        $empType = strtolower((string) ($employee->employment_type ?? ''));
+        $desig = strtolower((string) ($employee->designation ?? ''));
+
+        return str_contains($empType, 'intern') || str_contains($desig, 'intern');
+    }
+
+    public static function calculateShiftDutyHours(?object $shift, ?string $role = null, ?object $employee = null): float
     {
         if (!$shift) {
-            return 7.0;
+            return self::isInternEmployee($employee) ? 6.0 : 7.0;
         }
 
-        $appliedRoles = is_string($shift->staff_applied_roles ?? null)
-            ? (json_decode($shift->staff_applied_roles, true) ?: [])
-            : (is_array($shift->staff_applied_roles ?? null) ? $shift->staff_applied_roles : []);
+        $isIntern = !empty($shift->intern_shift_enabled ?? true) && self::isInternEmployee($employee);
+        if ($isIntern) {
+            $startStr = $shift->intern_start_time ?? '10:00 AM';
+            $endStr = $shift->intern_end_time ?? '04:00 PM';
+        } else {
+            $appliedRoles = is_string($shift->staff_applied_roles ?? null)
+                ? (json_decode($shift->staff_applied_roles, true) ?: [])
+                : (is_array($shift->staff_applied_roles ?? null) ? $shift->staff_applied_roles : []);
 
-        $isStaffShift = !empty($shift->staff_shift_enabled)
-            && $role
-            && in_array($role, $appliedRoles, true);
+            $isStaffShift = !empty($shift->staff_shift_enabled)
+                && $role
+                && in_array($role, $appliedRoles, true);
 
-        $startStr = $isStaffShift ? ($shift->staff_start_time ?? '10:00 AM') : ($shift->start_time ?? '09:30 AM');
-        $endStr = $isStaffShift ? ($shift->staff_end_time ?? '07:00 PM') : ($shift->end_time ?? '06:30 PM');
+            $startStr = $isStaffShift ? ($shift->staff_start_time ?? '10:00 AM') : ($shift->start_time ?? '09:30 AM');
+            $endStr = $isStaffShift ? ($shift->staff_end_time ?? '05:00 PM') : ($shift->end_time ?? '06:30 PM');
+        }
 
         try {
             $start = Carbon::parse($startStr);
@@ -34,11 +51,11 @@ final class AttendanceStatus
 
             return round($start->diffInMinutes($end) / 60, 2);
         } catch (\Throwable) {
-            return 7.0;
+            return $isIntern ? 6.0 : 7.0;
         }
     }
 
-    public static function forWorkHours(float $workHours, ?string $role = null): string
+    public static function forWorkHours(float $workHours, ?string $role = null, ?object $employee = null): string
     {
         $shift = null;
         try {
@@ -48,11 +65,12 @@ final class AttendanceStatus
         }
 
         if ($shift) {
-            $dutyHours = self::calculateShiftDutyHours($shift, $role);
-            $fullDayMin = is_numeric($shift->full_day_min_hours ?? null)
+            $isIntern = !empty($shift->intern_shift_enabled ?? true) && self::isInternEmployee($employee);
+            $dutyHours = self::calculateShiftDutyHours($shift, $role, $employee);
+            $fullDayMin = (!$isIntern && is_numeric($shift->full_day_min_hours ?? null))
                 ? (float) $shift->full_day_min_hours
                 : max(1.0, round($dutyHours - 0.5, 2));
-            $halfDayMin = is_numeric($shift->half_day_min_hours ?? null)
+            $halfDayMin = (!$isIntern && is_numeric($shift->half_day_min_hours ?? null))
                 ? (float) $shift->half_day_min_hours
                 : round($dutyHours / 2, 2);
 

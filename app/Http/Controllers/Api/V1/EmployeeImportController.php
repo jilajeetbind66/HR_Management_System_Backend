@@ -308,7 +308,7 @@ class EmployeeImportController extends Controller
                 'basic_monthly' => 'nullable|numeric|min:0',
                 'bank_name' => 'nullable|string|max:255',
                 'account_number' => 'nullable|string|max:34',
-                'ifsc_code' => ['nullable', 'string', 'max:15', Rule::regex('/^[A-Z]{4}0[A-Z0-9]{6}$/i')],
+                'ifsc_code' => ['nullable', 'string', 'max:15', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/i'],
             ]);
             $errors = $validator->errors()->toArray();
 

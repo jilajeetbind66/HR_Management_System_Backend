@@ -488,15 +488,20 @@ class PayrollController extends Controller
                     ? 'Nil TDS / Income below taxable threshold'
                     : "Manual verified TDS: ₹{$tds}";
             }
+            $customBonus = (float) ($payslip->custom_bonus ?? 0);
+            $latePenaltyAmount = (float) ($payslip->late_penalty_amount ?? 0);
+            $otherPenaltyAmount = (float) ($payslip->other_penalty_amount ?? 0);
             $totalDeductions = round(
                 (float) $payslip->pf_employee
                 + (float) $payslip->esi_employee
                 + (float) $payslip->lop_deduction
                 + $professionalTax
-                + $tds,
+                + $tds
+                + $latePenaltyAmount
+                + $otherPenaltyAmount,
                 2
             );
-            $netSalary = round((float) $payslip->gross_salary - $totalDeductions, 2);
+            $netSalary = round((float) $payslip->gross_salary + $customBonus - $totalDeductions, 2);
 
             if ($netSalary < 0) {
                 throw ValidationException::withMessages([
@@ -517,7 +522,7 @@ class PayrollController extends Controller
 
             $totals = DB::table('payslips')
                 ->where('payroll_run_id', $runId)
-                ->selectRaw('COUNT(*) as total_employees, SUM(gross_salary) as gross_total, SUM(total_deductions) as deductions_total, SUM(net_salary) as net_total')
+                ->selectRaw('COUNT(*) as total_employees, SUM(gross_salary + custom_bonus) as gross_total, SUM(total_deductions) as deductions_total, SUM(net_salary) as net_total')
                 ->first();
 
             DB::table('payroll_runs')->where('id', $runId)->update([

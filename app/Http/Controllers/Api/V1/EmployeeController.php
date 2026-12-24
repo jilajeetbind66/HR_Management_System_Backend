@@ -125,6 +125,7 @@ class EmployeeController extends Controller
             'designation' => ['required_without:designation_id', 'nullable', 'string', 'max:255'],
             'department' => ['required_without:department_id', 'nullable', 'string', 'max:255'],
             'date_of_joining' => 'required|date',
+            'employment_type' => 'nullable|string|max:100',
             'pan' => ['nullable', 'string', 'max:10', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i'],
             'uan' => ['nullable', 'digits:12'],
             'tax_regime' => 'nullable|in:New,Old',
@@ -134,7 +135,6 @@ class EmployeeController extends Controller
             'bank_name' => 'nullable|string|max:255',
             'account_number' => 'nullable|string|max:255',
             'ifsc_code' => ['nullable', 'string', 'max:15', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/i'],
-            'ifsc_code' => 'nullable|string|max:15',
         ]);
 
         $role = $validated['role'] ?? 'employee';
@@ -163,7 +163,7 @@ class EmployeeController extends Controller
                 'department_id' => $organization['department_id'],
                 'branch_id' => $branchId,
                 'date_of_joining' => $validated['date_of_joining'],
-                'employment_type' => 'Full-Time Permanent',
+                'employment_type' => !empty($validated['employment_type']) ? trim($validated['employment_type']) : 'Full-Time Permanent',
                 'probation_status' => ProbationStatus::fromJoiningDate($validated['date_of_joining']),
                 'status' => 'active',
                 'version' => 1,
@@ -181,12 +181,19 @@ class EmployeeController extends Controller
             $user = User::where('employee_id', $empId)->firstOrFail();
             app(EmployeeAccountSetupNotifier::class)->send($user, $code, $role);
 
+            $empTypeLower = strtolower((string) ($validated['employment_type'] ?? ''));
+            $desigLower = strtolower((string) ($organization['designation'] ?? ''));
+            $isIntern = str_contains($empTypeLower, 'intern') || str_contains($desigLower, 'intern');
+            $pfApplicable = $request->has('pf_applicable')
+                ? $request->boolean('pf_applicable')
+                : !$isIntern;
+
             // Statutory details
             DB::table('employee_statutory_details')->insert([
                 'employee_id' => $empId,
                 'pan' => $validated['pan'] ?? null,
                 'uan' => $validated['uan'] ?? null,
-                'pf_applicable' => $request->boolean('pf_applicable', true),
+                'pf_applicable' => $pfApplicable,
                 'esi_applicable' => $request->boolean('esi_applicable', false),
                 'pt_state' => $request->input('pt_state', 'Uttar Pradesh'),
                 'tax_regime' => $validated['tax_regime'] ?? 'New',
@@ -504,7 +511,7 @@ class EmployeeController extends Controller
             'basic_monthly' => 'required|numeric|min:0',
             'bank_name' => 'nullable|string|max:255',
             'account_number' => 'nullable|string|max:34',
-            'ifsc_code' => ['nullable', 'string', 'max:15', Rule::regex('/^[A-Z]{4}0[A-Z0-9]{6}$/i')],
+            'ifsc_code' => ['nullable', 'string', 'max:15', 'regex:/^[A-Z]{4}0[A-Z0-9]{6}$/i'],
         ]);
 
         if ((float) $validated['basic_monthly'] > (float) $validated['gross_monthly']) {
@@ -582,7 +589,7 @@ class EmployeeController extends Controller
         abort_unless(in_array($request->user()->role, ['super_admin', 'hr_admin'], true), 403);
 
         $validated = $request->validate([
-            'pan' => ['nullable', 'string', 'max:10', Rule::regex('/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i')],
+            'pan' => ['nullable', 'string', 'max:10', 'regex:/^[A-Z]{5}[0-9]{4}[A-Z]{1}$/i'],
             'uan' => ['nullable', 'digits:12'],
             'pf_account_no' => 'nullable|string|max:50',
             'pf_applicable' => 'required|boolean',
